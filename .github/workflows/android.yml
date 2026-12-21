@@ -1,0 +1,79 @@
+# Builds the Android APK for free on GitHub, every push to main.
+# Download it from: GitHub repo → Releases → "Android app (latest)"
+name: Build Android APK
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      HAS_KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Capacitor
+        run: npm install
+
+      - name: Copy web files + create Android project
+        run: |
+          npm run build:web
+          npx cap add android
+          npx cap sync android
+
+      - name: App icon + splash from the logo (assets/ folder)
+        continue-on-error: true
+        run: npx @capacitor/assets generate --android --iconBackgroundColor '#ffffff' --splashBackgroundColor '#ffffff' --splashBackgroundColorDark '#0f1215'
+
+      # ---------- signed release (if you added the keystore secrets) ----------
+      - name: Build signed APK
+        if: env.HAS_KS == 'true'
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          echo "$KS" | base64 -d > release.jks
+          cd android && ./gradlew assembleRelease --no-daemon && cd ..
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          "$ANDROID_HOME/build-tools/$BT/zipalign" -f 4 \
+            android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          "$ANDROID_HOME/build-tools/$BT/apksigner" sign --ks release.jks \
+            --ks-pass env:KS_PASS --ks-key-alias "$KEY_ALIAS" --out SplitExPro.apk aligned.apk
+          rm -f release.jks
+
+      # ---------- debug APK (no secrets needed) ----------
+      - name: Build debug APK
+        if: env.HAS_KS != 'true'
+        run: |
+          cd android && ./gradlew assembleDebug --no-daemon && cd ..
+          cp android/app/build/outputs/apk/debug/app-debug.apk SplitExPro.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SplitExPro-apk
+          path: SplitExPro.apk
+
+      - name: Publish to Releases (always the newest APK)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: Android app (latest)
+          body: "Download **SplitExPro.apk** below and open it on your Android phone. Built from commit ${{ github.sha }}."
+          files: SplitExPro.apk
+          make_latest: true
