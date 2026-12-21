@@ -7,7 +7,9 @@
 - 👥 **Groups**: trips, flats, office… add people by email or an invite link
 - 🧾 **Expenses**: split equally, by exact ₹, by %, or by shares. Includes date, category, notes and a receipt photo
 - 💸 **Settle up**: record payments. Groups can **simplify debts**, so fewer payments are needed
-- 🕘 **Activity** feed, 💬 **comments** on expenses, 📊 **charts** by category and month, 📤 **Excel export**
+- 🕘 **Activity** feed, 💬 **comments** on expenses, 📊 **charts** by category and month
+- 📄 **PDF report** and 📊 **Excel export** per group
+- 🗑️ **Delete my account** (allowed once all balances are settled; old expenses show "Deleted user")
 - 🗑️ **Delete with undo/restore**
 - 🔄 **Live sync**: a change on one phone shows up instantly on every other phone, laptop or Android app
 - 🛡️ **Admin dashboard** (`admin.html`): all users, groups, expenses, balances; live
@@ -55,6 +57,7 @@ package.json, capacitor.config.json, scripts/build-web.mjs  ← Android build
 1. Go to **supabase.com** → *Start your project* → sign in with GitHub.
 2. **New project** → any name (e.g. `splitexpro`) → choose a strong DB password (save it) → Region: **South Asia (Mumbai)** → *Create*.
 3. Open **SQL Editor** → **New query** → paste everything from `supabase/schema.sql` → **Run**. You should see "Success".
+   (Already ran an older `schema.sql`? Then just run the `supabase/update-*.sql` files you haven't run yet.)
 4. Open **Project Settings → API Keys**. Copy the **Project URL** and the **Publishable key** (or the legacy `anon` key).
    ⚠️ Never use the `secret` / `service_role` key in the app.
 5. Paste them into `js/config.js`:

@@ -231,7 +231,8 @@ const Views = {
           <button class="btn warn" onclick="Forms.settle({group_id:'${g.id}'})">💸 Settle up</button>
           <button class="btn" onclick="location.hash='#/group/${g.id}/charts'">📊 Totals</button>
           <button class="btn" onclick="Forms.invite('${g.id}')">🔗 Invite</button>
-          <button class="btn" onclick="exportGroup('${g.id}')">📤 Export</button>
+          <button class="btn" onclick="exportGroup('${g.id}')">📊 Excel</button>
+          <button class="btn" onclick="pdfGroup('${g.id}')">📄 PDF</button>
         </div>
         ${expenseList(list)}
         ${list.length ? `<p class="muted small right" style="margin-top:10px">Total group spending: <b>${SX.money(total)}</b></p>` : ""}`,
@@ -433,6 +434,9 @@ const Views = {
           ${p.is_admin ? `<a class="item" href="admin.html"><div class="grow ttl">🛡️ Admin dashboard</div></a>` : ""}
           <div class="item" onclick="Auth.logout()"><div class="grow ttl neg">↪ Log out</div></div>
         </div>
+        <div class="label month">Danger zone</div>
+        <div class="list"><div class="item" onclick="deleteAccount()"><div class="grow"><div class="ttl neg">🗑 Delete my account</div>
+          <div class="small muted">All balances must be settled first.</div></div></div></div>
         <p class="muted small" style="margin-top:16px">Changes sync live to every device where you're logged in. <span class="sync"></span></p>`
     };
   }
@@ -560,6 +564,163 @@ function exportGroup(gid) {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(Object.entries(nets).map(([u, v]) => ({ Person: Store.name(u, { you: false, full: true }), Balance: v }))), "Balances");
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(Store.groupDebts(gid).map(d => ({ From: Store.name(d.from, { you: false, full: true }), To: Store.name(d.to, { you: false, full: true }), Amount: d.amt }))), "Who pays whom");
   XLSX.writeFile(wb, (g.name.replace(/[^\w\- ]+/g, "").trim() || "group") + ".xlsx");
+}
+
+/* ---------- PDF report for a group ---------- */
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    if (document.querySelector(`script[data-src="${src}"]`)) return res();
+    const el = document.createElement("script");
+    el.src = src; el.dataset.src = src;
+    el.onload = res; el.onerror = () => rej(new Error("Could not load " + src));
+    document.head.appendChild(el);
+  });
+}
+async function imageData(src) {
+  const blob = await (await fetch(src)).blob();
+  return new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+}
+// built-in PDF fonts have no ₹ sign or emoji, so use "Rs." and plain text
+const pdfMoney = n => "Rs. " + Math.abs(+n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pdfText = v => String(v ?? "").replace(/[^\x20-\x7E\u00A0-\u00FF]/g, "").replace(/\s+/g, " ").trim();
+
+async function pdfGroup(gid) {
+  const g = Store.group(gid);
+  if (!g) return;
+  SX.toast("Making PDF…");
+  try {
+    await loadScript("js/vendor/jspdf.umd.min.js");
+    await loadScript("js/vendor/jspdf.plugin.autotable.min.js");
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: "pt", format: "a4" });
+    const table = opts => (doc.autoTable ? doc.autoTable(opts) : window.jspdf_autotable.autoTable(doc, opts));
+    const W = doc.internal.pageSize.getWidth(), M = 40;
+    const nm = u => pdfText(Store.name(u, { you: false, full: true })) || "Someone";
+    const list = Store.groupExpenses(gid).slice().sort((a, b) => a.spent_on.localeCompare(b.spent_on) || a.created_at.localeCompare(b.created_at));
+    const bills = list.filter(e => e.kind === "expense");
+    const total = bills.reduce((a, e) => a + e.amount, 0);
+    const people = Store.groupMembers(gid);
+    const blue = [11, 107, 255], green = [13, 143, 116], red = [214, 80, 40], ink = [29, 33, 37], grey = [107, 114, 128];
+
+    // header
+    try { doc.addImage(await imageData("icons/logo.png"), "PNG", M, 30, 44, 44); } catch (e) { /* logo optional */ }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(18); doc.setTextColor(...ink);
+    doc.text(pdfText(g.name) || "Group", M + 56, 50);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...grey);
+    const from = list[0]?.spent_on, to = list[list.length - 1]?.spent_on;
+    doc.text(`SplitExPro group report  ·  ${people.length} people  ·  ${from ? `${from} to ${to}` : "no expenses yet"}`, M + 56, 66);
+    doc.text(`Generated ${new Date().toLocaleString("en-IN")}`, M + 56, 80);
+
+    // summary boxes
+    let y = 104;
+    const box = (x, w, label, val, col) => {
+      doc.setDrawColor(231, 233, 238); doc.setFillColor(246, 247, 249); doc.roundedRect(x, y, w, 46, 6, 6, "FD");
+      doc.setFontSize(8); doc.setTextColor(...grey); doc.text(label.toUpperCase(), x + 10, y + 16);
+      doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.setTextColor(...col); doc.text(val, x + 10, y + 35);
+      doc.setFont("helvetica", "normal");
+    };
+    const bw = (W - 2 * M - 20) / 3;
+    box(M, bw, "Total spending", pdfMoney(total), ink);
+    box(M + bw + 10, bw, "Expenses", String(bills.length), ink);
+    box(M + 2 * (bw + 10), bw, "Payments recorded", String(list.length - bills.length), ink);
+    y += 66;
+
+    const head = { fillColor: blue, textColor: 255, fontStyle: "bold", fontSize: 9 };
+    const base = { fontSize: 9, cellPadding: 5, textColor: ink, lineColor: [231, 233, 238] };
+    const heading = t => { doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(...ink); doc.text(t, M, y); doc.setFont("helvetica", "normal"); y += 8; };
+
+    // balances
+    heading("Balances");
+    const nets = Store.groupNets(gid);
+    const ids = [...new Set([...people, ...Object.keys(nets)])];
+    table({
+      startY: y, margin: { left: M, right: M }, headStyles: head, styles: base, theme: "grid",
+      head: [["Person", "Paid", "Share of expenses", "Balance"]],
+      body: ids.map(u => {
+        const paid = list.filter(e => e.paid_by === u && e.kind === "expense").reduce((a, e) => a + e.amount, 0);
+        const share = bills.reduce((a, e) => a + ((Store.sharesOf(e.id).find(s => s.user_id === u) || {}).owed || 0), 0);
+        const n = nets[u] || 0;
+        return [nm(u), pdfMoney(paid), pdfMoney(share), Math.abs(n) < 0.01 ? "Settled up" : (n > 0 ? "Gets back " : "Owes ") + pdfMoney(n)];
+      }),
+      didParseCell: d => { if (d.section === "body" && d.column.index === 3) d.cell.styles.textColor = /^Gets/.test(d.cell.raw) ? green : /^Owes/.test(d.cell.raw) ? red : grey; }
+    });
+    y = doc.lastAutoTable.finalY + 26;
+
+    // who pays whom
+    heading(`Who pays whom${g.simplify_debts ? " (simplified)" : ""}`);
+    const debts = Store.groupDebts(gid);
+    table({
+      startY: y, margin: { left: M, right: M }, headStyles: head, styles: base, theme: "grid",
+      head: [["From", "To", "Amount"]],
+      body: debts.length ? debts.map(d => [nm(d.from), nm(d.to), pdfMoney(d.amt)]) : [[{ content: "Everyone is settled up", colSpan: 3, styles: { textColor: green } }]]
+    });
+    y = doc.lastAutoTable.finalY + 26;
+
+    // expenses
+    if (y > doc.internal.pageSize.getHeight() - 120) { doc.addPage(); y = 50; }
+    heading("All expenses and payments");
+    table({
+      startY: y, margin: { left: M, right: M }, headStyles: head, styles: { ...base, valign: "top" }, theme: "striped",
+      alternateRowStyles: { fillColor: [246, 247, 249] },
+      columnStyles: { 0: { cellWidth: 58 }, 3: { cellWidth: 74, halign: "right" } },
+      head: [["Date", "Description", "Paid by", "Amount", "Split between"]],
+      body: list.map(e => {
+        const sh = Store.sharesOf(e.id);
+        if (e.kind === "payment") return [e.spent_on, "Payment", nm(e.paid_by), pdfMoney(e.amount), "to " + nm((sh[0] || {}).user_id)];
+        const desc = pdfText(e.description) + `\n${catOf(e.category).name}` + (e.notes ? `\nNote: ${pdfText(e.notes).slice(0, 120)}` : "");
+        return [e.spent_on, desc, nm(e.paid_by), pdfMoney(e.amount), sh.map(s => `${nm(s.user_id)}: ${pdfMoney(s.owed)}`).join("\n")];
+      })
+    });
+
+    // footer on every page
+    const pages = doc.getNumberOfPages();
+    for (let i = 1; i <= pages; i++) {
+      doc.setPage(i); doc.setFontSize(8); doc.setTextColor(...grey);
+      const h = doc.internal.pageSize.getHeight();
+      doc.text("Made with SplitExPro", M, h - 20);
+      doc.text(`Page ${i} of ${pages}`, W - M, h - 20, { align: "right" });
+    }
+    doc.save((pdfText(g.name).replace(/[^\w\- ]+/g, "").trim() || "group") + "-report.pdf");
+  } catch (e) {
+    SX.toast("PDF failed: " + SX.cleanError(e), "err");
+  }
+}
+
+/* ---------- delete my account ---------- */
+function deleteAccount() {
+  const t = Store.totals();
+  if (t.owe >= 0.01 || t.owed >= 0.01) {
+    return Forms.confirm("Settle up first", `You still owe <b>${SX.money(t.owe)}</b> and are owed <b>${SX.money(t.owed)}</b>.
+      Settle all balances, then you can delete your account.`, "Go to dashboard", async () => { location.hash = "#/"; }, false);
+  }
+  Sheet.open("Delete my account", `
+    <p style="margin-top:0">This permanently deletes your login. You will:</p>
+    <ul class="small" style="padding-left:18px;margin:0 0 12px">
+      <li>leave all your groups (groups you created go to another member)</li>
+      <li>lose your friends list and comments</li>
+      <li>show as <b>"Deleted user"</b> on old, settled expenses</li></ul>
+    <p class="small muted">This cannot be undone. Type <b>DELETE</b> to confirm.</p>
+    <input id="delTxt" placeholder="DELETE" autocomplete="off">`,
+    `<button class="btn grow" data-x>Cancel</button><button class="btn warn grow" id="delOk" disabled>Delete forever</button>`, el => {
+      const ok = el.querySelector("#delOk");
+      el.querySelector("[data-x]").onclick = () => Sheet.close();
+      el.querySelector("#delTxt").oninput = e => ok.disabled = e.target.value.trim() !== "DELETE";
+      ok.onclick = async () => {
+        ok.disabled = true; ok.textContent = "Deleting…";
+        try {
+          await rpc("delete_my_account", {});
+          Sheet.closeAll();
+          Store.unsubscribe();
+          await db.auth.signOut().catch(() => {});
+          try { localStorage.removeItem("theme"); } catch (e) {}
+          App.session(null);
+          SX.toast("Your account was deleted. Bye 👋");
+        } catch (e) {
+          SX.toast(SX.cleanError(e), "err");
+          ok.disabled = false; ok.textContent = "Delete forever";
+        }
+      };
+    });
 }
 
 /* ---------- install prompt (Android Chrome) ---------- */
