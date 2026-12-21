@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SplitExPro</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b6bff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+<script src="js/vendor/supabase.js"></script>
+<script src="js/vendor/chart.umd.min.js" defer></script>
+<script src="js/vendor/xlsx.full.min.js" defer></script>
+<script src="js/config.js"></script>
+<script src="js/common.js"></script>
+</head>
+<body>
+
+<!-- setup missing -->
+<div id="setupView" class="auth hidden">
+  <div class="auth-card card pad">
+    <div class="brand"><div class="brand-logo"><img src="icons/logo.png" alt=""></div>SplitExPro</div>
+    <p>⚙️ Setup needed: open <code>js/config.js</code> and paste your Supabase URL and publishable key. Steps are in <code>README.md</code>.</p>
+  </div>
+</div>
+
+<!-- login / sign up -->
+<div id="authView" class="auth hidden">
+  <div class="auth-card">
+    <div style="text-align:center"><img src="icons/logo.png" alt="SplitExPro" class="auth-logo"><div class="brand" style="justify-content:center;margin-bottom:6px">SplitExPro</div></div>
+    <p class="muted small" style="text-align:center;margin:0 0 18px">Split bills with friends. Synced on all your devices.</p>
+    <div class="card pad stack">
+      <div class="seg"><button id="tabLogin" class="on" onclick="Auth.mode('login')">Log in</button><button id="tabSignup" onclick="Auth.mode('signup')">Sign up</button></div>
+      <form id="authForm" class="stack" onsubmit="event.preventDefault();Auth.submit()">
+        <input id="authName" class="hidden" placeholder="Your name" maxlength="60" autocomplete="name">
+        <input id="authEmail" type="email" placeholder="Email" autocomplete="email" required>
+        <input id="authPass" type="password" placeholder="Password (min 6 characters)" minlength="6" autocomplete="current-password" required>
+        <button id="authBtn" class="btn primary block" type="submit">Log in</button>
+      </form>
+      <button class="btn ghost sm block" onclick="Auth.forgot()">Forgot password?</button>
+      <div id="authMsg" class="small"></div>
+    </div>
+  </div>
+</div>
+
+<!-- new password after reset link -->
+<div id="resetView" class="auth hidden">
+  <div class="auth-card card pad stack">
+    <h3 style="margin:0">Set a new password</h3>
+    <input id="newPass" type="password" placeholder="New password" minlength="6" autocomplete="new-password">
+    <button class="btn primary block" onclick="Auth.saveNewPassword()">Save password</button>
+  </div>
+</div>
+
+<!-- main app -->
+<div id="appView" class="app hidden">
+  <nav class="side" id="side"></nav>
+  <main class="main">
+    <div class="topbar" id="topbar"></div>
+    <div class="content" id="page"></div>
+  </main>
+  <aside class="aside" id="aside"></aside>
+  <button class="fab" id="fab" onclick="Forms.expense()"><span style="font-size:20px">＋</span>Add expense</button>
+  <nav class="bottomnav" id="bottomnav">
+    <a href="#/" data-tab="home"><span class="i">🏠</span>Home</a>
+    <a href="#/groups" data-tab="groups"><span class="i">👥</span>Groups</a>
+    <a href="#/friends" data-tab="friends"><span class="i">🙋</span>Friends</a>
+    <a href="#/activity" data-tab="activity"><span class="i">🕘</span>Activity</a>
+    <a href="#/account" data-tab="account"><span class="i">⚙️</span>Account</a>
+  </nav>
+</div>
+
+<div class="toast-box" id="toasts"></div>
+
+<script src="js/store.js"></script>
+<script src="js/forms.js"></script>
+<script src="js/views.js"></script>
+<script>
+if ("serviceWorker" in navigator && location.protocol === "https:" && location.hostname !== "localhost") {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>

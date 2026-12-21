@@ -1,0 +1,16 @@
+{
+  "name": "splitexpro",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SplitExPro \u2013 expense splitter with login + live sync (Supabase) and Android app (Capacitor)",
+  "scripts": {
+    "build:web": "node scripts/build-web.mjs",
+    "android:sync": "npm run build:web && npx cap sync android"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/cli": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/assets": "^4.0.0"
+  }
+}

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SplitExPro – Admin</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="icons/favicon.png">
+<link rel="stylesheet" href="css/app.css">
+<script src="js/vendor/supabase.js"></script>
+<script src="js/vendor/xlsx.full.min.js" defer></script>
+<script src="js/config.js"></script>
+<script src="js/common.js"></script>
+<style>
+  .wrap { max-width: 1150px; margin: 0 auto; padding: 16px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 9px 10px; border-top: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; border-top: 0; }
+  tbody tr.click { cursor: pointer; }
+  tbody tr.click:hover { background: var(--soft); }
+  .tw { overflow-x: auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="row between" style="flex-wrap:wrap">
+    <div class="brand"><div class="brand-logo"><img src="icons/logo.png" alt=""></div>SplitExPro <span class="badge">Admin</span></div>
+    <div class="row" style="flex-wrap:wrap">
+      <span class="small muted" id="live">…</span>
+      <a class="btn sm" href="index.html">← App</a>
+      <button class="btn sm" onclick="exportAll()">📤 Export all</button>
+    </div>
+  </div>
+
+  <div id="gate" class="card pad" style="margin-top:16px">Checking login…</div>
+
+  <div id="dash" class="hidden">
+    <div class="stats">
+      <div class="card pad"><div class="label">Users</div><div class="big" id="sU">0</div></div>
+      <div class="card pad"><div class="label">Groups</div><div class="big" id="sG">0</div></div>
+      <div class="card pad"><div class="label">Expenses</div><div class="big" id="sE">0</div></div>
+      <div class="card pad"><div class="label">Payments</div><div class="big" id="sP">0</div></div>
+      <div class="card pad"><div class="label">Total spent</div><div class="big" id="sA">₹0</div></div>
+    </div>
+    <input id="q" placeholder="🔍 Search email, name or group" oninput="render()">
+    <div class="seg" style="margin:12px 0;max-width:420px">
+      <button id="tG" class="on" onclick="tab('g')">Groups</button><button id="tU" onclick="tab('u')">Users</button><button id="tX" onclick="tab('x')">Expenses</button>
+    </div>
+    <div class="card tw" id="paneG"><table id="tblG"></table></div>
+    <div class="card tw hidden" id="paneU"><table id="tblU"></table></div>
+    <div class="card tw hidden" id="paneX"><table id="tblX"></table></div>
+    <div class="card pad hidden" id="detail" style="margin-top:14px"></div>
+  </div>
+</div>
+<div class="toast-box" id="toasts"></div>
+<script src="js/admin.js"></script>
+</body>
+</html>
