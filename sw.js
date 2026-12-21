@@ -1,6 +1,6 @@
 /* SplitExPro service worker – makes the site installable and opens fast.
    Network-first: you always get the newest version when online. */
-const CACHE = "splitex-v4";
+const CACHE = "splitex-v5";
 const SHELL = ["./", "index.html", "admin.html", "css/app.css", "js/config.js", "js/common.js", "js/store.js",
   "js/forms.js", "js/views.js", "js/admin.js", "js/vendor/supabase.js", "js/vendor/chart.umd.min.js",
   "js/vendor/xlsx.full.min.js", "js/vendor/jspdf.umd.min.js", "js/vendor/jspdf.plugin.autotable.min.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png",

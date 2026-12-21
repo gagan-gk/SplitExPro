@@ -8,11 +8,13 @@
 - 🧾 **Expenses**: split equally, by exact ₹, by %, or by shares. Includes date, category, notes and a receipt photo
 - 💸 **Settle up**: record payments. Groups can **simplify debts**, so fewer payments are needed
 - 🕘 **Activity** feed, 💬 **comments** on expenses, 📊 **charts** by category and month
-- 📄 **PDF report** and 📊 **Excel export** per group
+- 📄 **PDF reports**: per group, per friend, and a personal "My report"; 📊 **Excel export** per group
 - 🗑️ **Delete my account** (allowed once all balances are settled; old expenses show "Deleted user")
 - 🗑️ **Delete with undo/restore**
 - 🔄 **Live sync**: a change on one phone shows up instantly on every other phone, laptop or Android app
-- 🛡️ **Admin dashboard** (`admin.html`): all users, groups, expenses, balances; live
+- 🛡️ **Privacy-safe admin dashboard** (`admin.html`): only anonymous numbers – total/active users, requests, data used per user (shown as codes like `U-1A2B3C`), database & photo storage size. Admins **cannot** see names, emails, phone numbers, groups or expenses (blocked in the database). Controls: sign-ups on/off, announcement banner, suspend/unsuspend a user.
+- 👤 **Profile photo**, and a sign-up form with name, email, optional mobile & city (private – only the user sees them), confirm password
+- 🔑 Passwords are never stored by the app: Supabase Auth keeps only one-way **bcrypt hashes**
 - 📱 **Responsive**: bottom tabs on phones, sidebar + summary panel on laptops/desktops
 - 💰 **₹0 hosting**: GitHub Pages + Supabase free plan
 
@@ -57,7 +59,7 @@ package.json, capacitor.config.json, scripts/build-web.mjs  ← Android build
 1. Go to **supabase.com** → *Start your project* → sign in with GitHub.
 2. **New project** → any name (e.g. `splitexpro`) → choose a strong DB password (save it) → Region: **South Asia (Mumbai)** → *Create*.
 3. Open **SQL Editor** → **New query** → paste everything from `supabase/schema.sql` → **Run**. You should see "Success".
-   (Already ran an older `schema.sql`? Then just run the `supabase/update-*.sql` files you haven't run yet.)
+   (Already ran an older `schema.sql`? Then run only the update files you haven't run yet, in order: `update-1-delete-account.sql`, `update-2-privacy-admin.sql`.)
 4. Open **Project Settings → API Keys**. Copy the **Project URL** and the **Publishable key** (or the legacy `anon` key).
    ⚠️ Never use the `secret` / `service_role` key in the app.
 5. Paste them into `js/config.js`:
@@ -102,7 +104,7 @@ Then open *Authentication → URL Configuration*:
    ```sql
    update public.profiles set is_admin = true where email = 'your@email.com';
    ```
-3. Reload the app. An **Admin** button appears at the top, and you can also open `…/SplitExPro/admin.html` directly.
+3. Reload the app. **Account → Admin dashboard** appears, and you can also open `…/SplitExPro/admin.html` directly. The admin is a normal user for money data: they only see their own groups and expenses, plus anonymous statistics.
 
 ---
 

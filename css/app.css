@@ -247,3 +247,16 @@ textarea { resize: vertical; min-height: 70px; }
 .code { font-family: ui-monospace, Menlo, monospace; font-size: 26px; letter-spacing: .18em; text-align: center; padding: 14px; background: var(--soft); border-radius: 12px; }
 .toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; }
 .toggle input { width: 44px; height: 24px; accent-color: var(--accent); }
+
+/* --- v2.2 --- */
+img.avatar { object-fit: cover; background: var(--soft); }
+.pw-wrap { position: relative; }
+.pw-wrap input { padding-right: 44px; }
+.pw-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: none; cursor: pointer; font-size: 16px; opacity: .6; padding: 6px; }
+.banner { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; margin-bottom: 14px;
+  background: rgba(11,107,255,.08); border: 1px solid rgba(11,107,255,.25); font-size: 14px; }
+.banner.warn { background: rgba(242,100,58,.08); border-color: rgba(242,100,58,.35); }
+.banner .x { margin-left: auto; border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 16px; }
+.photo-edit { position: relative; cursor: pointer; }
+.photo-edit::after { content: "📷"; position: absolute; right: -4px; bottom: -4px; background: var(--card); border: 1px solid var(--line);
+  border-radius: 50%; width: 24px; height: 24px; display: grid; place-items: center; font-size: 12px; }

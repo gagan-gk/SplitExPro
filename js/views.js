@@ -17,6 +17,14 @@ const App = {
     if (!session) {
       Store.me = null; Store.loaded = false; Store.unsubscribe(); Sheet.closeAll();
       show("authView");
+      db.rpc("get_public_settings").then(({ data }) => {
+        if (!data) return;
+        const n = $("authNotice"), msgs = [];
+        if (data.announcement) msgs.push("📢 " + data.announcement);
+        if (data.signups_open === false) msgs.push("New sign-ups are closed right now. Existing users can log in.");
+        n.textContent = msgs.join("  ·  ");
+        n.className = msgs.length ? "small banner" : "small hidden";
+      });
       return;
     }
     if (Store.me && Store.me.id === session.user.id) return;
@@ -58,7 +66,7 @@ const App = {
       <h1>${out.title}</h1>${out.actions || ""}
       <span class="sync"></span>
       <button class="btn primary sm desk-only" onclick="Forms.expense()">＋ Add expense</button>`;
-    $("page").innerHTML = out.body;
+    $("page").innerHTML = banners() + out.body;
     $("aside").innerHTML = out.aside || (Store.loaded ? asideTotals() : "");
     $("fab").classList.toggle("hidden", !!out.noFab);
     setSync(Store.syncState || "busy");
@@ -66,6 +74,16 @@ const App = {
     if (out.after) out.after();
   }
 };
+
+function banners() {
+  const st = Store.status || {};
+  let h = "";
+  if (st.suspended) h += `<div class="banner warn">⛔ <div>Your account is suspended. You can view your data but can't add or change anything. Contact the app admin.</div></div>`;
+  const a = (st.announcement || "").trim();
+  if (a && localStorage.getItem("annDismissed") !== a)
+    h += `<div class="banner">📢 <div>${esc(a)}</div><button class="x" onclick="localStorage.setItem('annDismissed', ${esc(JSON.stringify(a))});App.render()" aria-label="Dismiss">✕</button></div>`;
+  return h;
+}
 
 function show(view) {
   ["setupView", "authView", "resetView", "appView"].forEach(v => $(v).classList.toggle("hidden", v !== view));
@@ -178,7 +196,8 @@ const Views = {
       body: `${summaryBlock()}
         <div class="actions"><button class="btn" onclick="Forms.settle()">💸 Settle up</button>
           <button class="btn" onclick="Forms.newGroup()">👥 New group</button>
-          <button class="btn" onclick="Forms.addFriend()">🙋 Add friend</button></div>
+          <button class="btn" onclick="Forms.addFriend()">🙋 Add friend</button>
+          <button class="btn" onclick="pdfMine()">📄 My report</button></div>
         <div class="label month">Balances</div>
         ${open.length ? `<div class="list">${open.map(([f, b]) => `<a class="item" href="#/friend/${f}">${Store.avatar(f)}
           <div class="grow"><div class="ttl ellipsis">${esc(Store.name(f, { full: true }))}</div></div>${balRight(b)}</a>`).join("")}</div>`
@@ -323,6 +342,7 @@ const Views = {
         <div class="actions">
           <button class="btn warn" onclick="Forms.settle({friend_id:'${f}'})">💸 Settle up</button>
           <button class="btn" onclick="Forms.expense({group_id:null, friend_id:'${f}'})">＋ Add expense</button>
+          <button class="btn" onclick="pdfFriend('${f}')">📄 PDF</button>
           ${Store.friendIds.has(f) ? `<button class="btn ghost danger" onclick="removeFriend('${f}')">Remove friend</button>` : ""}
         </div>
         ${expenseList(shared, { showGroup: true })}`
@@ -331,7 +351,7 @@ const Views = {
 
   all() {
     const list = Store.live();
-    return { title: "All expenses", body: expenseList(list, { showGroup: true }) };
+    return { title: "All expenses", actions: `<button class="btn sm" onclick="pdfMine()">📄 PDF</button>`, body: expenseList(list, { showGroup: true }) };
   },
 
   activity() {
@@ -423,9 +443,17 @@ const Views = {
     return {
       title: "Account", noFab: true,
       body: `
-        <div class="hero">${Store.avatar(Store.me.id, "lg")}<div class="grow"><h2 class="ellipsis">${esc(p.name || "—")}</h2>
-          <div class="small muted ellipsis">${esc(p.email)}</div></div></div>
+        <div class="hero"><label class="photo-edit" title="Change photo">${Store.avatar(Store.me.id, "lg")}
+            <input type="file" accept="image/*" class="hidden" onchange="uploadAvatar(this.files[0])"></label>
+          <div class="grow"><h2 class="ellipsis">${esc(p.name || "—")}</h2>
+          <div class="small muted ellipsis">${esc(p.email)}</div>
+          ${Store.private.phone || Store.private.city ? `<div class="small muted ellipsis">${esc([Store.private.phone, Store.private.city].filter(Boolean).join(" · "))} <span title="Only you can see this">🔒</span></div>` : ""}</div></div>
         <div class="list">
+          <label class="item"><div class="grow ttl">📷 ${p.avatar_url ? "Change" : "Add"} profile photo</div>
+            <input type="file" accept="image/*" class="hidden" onchange="uploadAvatar(this.files[0])"></label>
+          ${p.avatar_url ? `<div class="item" onclick="removeAvatar()"><div class="grow ttl">🧹 Remove photo</div></div>` : ""}
+          <div class="item" onclick="editDetails()"><div class="grow ttl">📝 Mobile & city <span class="small muted">(private)</span></div></div>
+          <div class="item" onclick="pdfMine()"><div class="grow ttl">📄 Download my report (PDF)</div></div>
           <div class="item" onclick="Forms.editText('Your name', ${esc(JSON.stringify(p.name || ""))}, 60, v => db.from('profiles').update({name:v}).eq('id', Store.me.id).then(r=>{if(r.error)throw r.error}))">
             <div class="grow ttl">✏️ Change name</div></div>
           <div class="item static"><div class="grow ttl">🌗 Theme</div>
@@ -583,10 +611,10 @@ async function imageData(src) {
 // built-in PDF fonts have no ₹ sign or emoji, so use "Rs." and plain text
 const pdfMoney = n => "Rs. " + Math.abs(+n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pdfText = v => String(v ?? "").replace(/[^\x20-\x7E\u00A0-\u00FF]/g, "").replace(/\s+/g, " ").trim();
+const pdfName = u => pdfText(Store.name(u, { you: false, full: true })) || "Someone";
 
-async function pdfGroup(gid) {
-  const g = Store.group(gid);
-  if (!g) return;
+/* builds a branded PDF: header, summary boxes, then tables */
+async function buildPdf({ filename, title, subtitle, boxes = [], sections = [] }) {
   SX.toast("Making PDF…");
   try {
     await loadScript("js/vendor/jspdf.umd.min.js");
@@ -594,96 +622,199 @@ async function pdfGroup(gid) {
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit: "pt", format: "a4" });
     const table = opts => (doc.autoTable ? doc.autoTable(opts) : window.jspdf_autotable.autoTable(doc, opts));
-    const W = doc.internal.pageSize.getWidth(), M = 40;
-    const nm = u => pdfText(Store.name(u, { you: false, full: true })) || "Someone";
-    const list = Store.groupExpenses(gid).slice().sort((a, b) => a.spent_on.localeCompare(b.spent_on) || a.created_at.localeCompare(b.created_at));
-    const bills = list.filter(e => e.kind === "expense");
-    const total = bills.reduce((a, e) => a + e.amount, 0);
-    const people = Store.groupMembers(gid);
+    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 40;
     const blue = [11, 107, 255], green = [13, 143, 116], red = [214, 80, 40], ink = [29, 33, 37], grey = [107, 114, 128];
 
-    // header
     try { doc.addImage(await imageData("icons/logo.png"), "PNG", M, 30, 44, 44); } catch (e) { /* logo optional */ }
     doc.setFont("helvetica", "bold"); doc.setFontSize(18); doc.setTextColor(...ink);
-    doc.text(pdfText(g.name) || "Group", M + 56, 50);
+    doc.text(pdfText(title) || "Report", M + 56, 50);
     doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...grey);
-    const from = list[0]?.spent_on, to = list[list.length - 1]?.spent_on;
-    doc.text(`SplitExPro group report  ·  ${people.length} people  ·  ${from ? `${from} to ${to}` : "no expenses yet"}`, M + 56, 66);
+    doc.text(pdfText(subtitle), M + 56, 66);
     doc.text(`Generated ${new Date().toLocaleString("en-IN")}`, M + 56, 80);
 
-    // summary boxes
     let y = 104;
-    const box = (x, w, label, val, col) => {
-      doc.setDrawColor(231, 233, 238); doc.setFillColor(246, 247, 249); doc.roundedRect(x, y, w, 46, 6, 6, "FD");
-      doc.setFontSize(8); doc.setTextColor(...grey); doc.text(label.toUpperCase(), x + 10, y + 16);
-      doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.setTextColor(...col); doc.text(val, x + 10, y + 35);
-      doc.setFont("helvetica", "normal");
-    };
-    const bw = (W - 2 * M - 20) / 3;
-    box(M, bw, "Total spending", pdfMoney(total), ink);
-    box(M + bw + 10, bw, "Expenses", String(bills.length), ink);
-    box(M + 2 * (bw + 10), bw, "Payments recorded", String(list.length - bills.length), ink);
-    y += 66;
-
+    if (boxes.length) {
+      const bw = (W - 2 * M - 10 * (boxes.length - 1)) / boxes.length;
+      boxes.forEach(([label, val, tone], i) => {
+        const x = M + i * (bw + 10);
+        doc.setDrawColor(231, 233, 238); doc.setFillColor(246, 247, 249); doc.roundedRect(x, y, bw, 46, 6, 6, "FD");
+        doc.setFontSize(8); doc.setTextColor(...grey); doc.text(label.toUpperCase(), x + 10, y + 16);
+        doc.setFont("helvetica", "bold"); doc.setFontSize(13);
+        doc.setTextColor(...(tone === "pos" ? green : tone === "neg" ? red : ink)); doc.text(val, x + 10, y + 35);
+        doc.setFont("helvetica", "normal");
+      });
+      y += 66;
+    }
     const head = { fillColor: blue, textColor: 255, fontStyle: "bold", fontSize: 9 };
-    const base = { fontSize: 9, cellPadding: 5, textColor: ink, lineColor: [231, 233, 238] };
-    const heading = t => { doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(...ink); doc.text(t, M, y); doc.setFont("helvetica", "normal"); y += 8; };
-
-    // balances
-    heading("Balances");
-    const nets = Store.groupNets(gid);
-    const ids = [...new Set([...people, ...Object.keys(nets)])];
-    table({
-      startY: y, margin: { left: M, right: M }, headStyles: head, styles: base, theme: "grid",
-      head: [["Person", "Paid", "Share of expenses", "Balance"]],
-      body: ids.map(u => {
-        const paid = list.filter(e => e.paid_by === u && e.kind === "expense").reduce((a, e) => a + e.amount, 0);
-        const share = bills.reduce((a, e) => a + ((Store.sharesOf(e.id).find(s => s.user_id === u) || {}).owed || 0), 0);
-        const n = nets[u] || 0;
-        return [nm(u), pdfMoney(paid), pdfMoney(share), Math.abs(n) < 0.01 ? "Settled up" : (n > 0 ? "Gets back " : "Owes ") + pdfMoney(n)];
-      }),
-      didParseCell: d => { if (d.section === "body" && d.column.index === 3) d.cell.styles.textColor = /^Gets/.test(d.cell.raw) ? green : /^Owes/.test(d.cell.raw) ? red : grey; }
+    const base = { fontSize: 9, cellPadding: 5, textColor: ink, lineColor: [231, 233, 238], valign: "top" };
+    sections.forEach(sec => {
+      if (y > H - 120) { doc.addPage(); y = 50; }
+      doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(...ink); doc.text(sec.heading, M, y);
+      doc.setFont("helvetica", "normal"); y += 8;
+      const body = sec.body.length ? sec.body : [[{ content: sec.empty || "Nothing here", colSpan: sec.head.length, styles: { textColor: grey } }]];
+      table({
+        startY: y, margin: { left: M, right: M }, headStyles: head, styles: base,
+        theme: sec.striped ? "striped" : "grid", alternateRowStyles: { fillColor: [246, 247, 249] },
+        columnStyles: sec.columnStyles || {}, head: [sec.head], body,
+        didParseCell: d => {
+          if (d.section !== "body" || typeof d.cell.raw !== "string") return;
+          if (/^(Gets back|Owes you|You get back|You lent|\+)/.test(d.cell.raw)) d.cell.styles.textColor = green;
+          else if (/^(Owes |You owe|You borrowed|-)/.test(d.cell.raw)) d.cell.styles.textColor = red;
+          else if (/^Settled/.test(d.cell.raw)) d.cell.styles.textColor = grey;
+        }
+      });
+      y = doc.lastAutoTable.finalY + 26;
     });
-    y = doc.lastAutoTable.finalY + 26;
-
-    // who pays whom
-    heading(`Who pays whom${g.simplify_debts ? " (simplified)" : ""}`);
-    const debts = Store.groupDebts(gid);
-    table({
-      startY: y, margin: { left: M, right: M }, headStyles: head, styles: base, theme: "grid",
-      head: [["From", "To", "Amount"]],
-      body: debts.length ? debts.map(d => [nm(d.from), nm(d.to), pdfMoney(d.amt)]) : [[{ content: "Everyone is settled up", colSpan: 3, styles: { textColor: green } }]]
-    });
-    y = doc.lastAutoTable.finalY + 26;
-
-    // expenses
-    if (y > doc.internal.pageSize.getHeight() - 120) { doc.addPage(); y = 50; }
-    heading("All expenses and payments");
-    table({
-      startY: y, margin: { left: M, right: M }, headStyles: head, styles: { ...base, valign: "top" }, theme: "striped",
-      alternateRowStyles: { fillColor: [246, 247, 249] },
-      columnStyles: { 0: { cellWidth: 58 }, 3: { cellWidth: 74, halign: "right" } },
-      head: [["Date", "Description", "Paid by", "Amount", "Split between"]],
-      body: list.map(e => {
-        const sh = Store.sharesOf(e.id);
-        if (e.kind === "payment") return [e.spent_on, "Payment", nm(e.paid_by), pdfMoney(e.amount), "to " + nm((sh[0] || {}).user_id)];
-        const desc = pdfText(e.description) + `\n${catOf(e.category).name}` + (e.notes ? `\nNote: ${pdfText(e.notes).slice(0, 120)}` : "");
-        return [e.spent_on, desc, nm(e.paid_by), pdfMoney(e.amount), sh.map(s => `${nm(s.user_id)}: ${pdfMoney(s.owed)}`).join("\n")];
-      })
-    });
-
-    // footer on every page
     const pages = doc.getNumberOfPages();
     for (let i = 1; i <= pages; i++) {
       doc.setPage(i); doc.setFontSize(8); doc.setTextColor(...grey);
-      const h = doc.internal.pageSize.getHeight();
-      doc.text("Made with SplitExPro", M, h - 20);
-      doc.text(`Page ${i} of ${pages}`, W - M, h - 20, { align: "right" });
+      doc.text("Made with SplitExPro", M, H - 20);
+      doc.text(`Page ${i} of ${pages}`, W - M, H - 20, { align: "right" });
     }
-    doc.save((pdfText(g.name).replace(/[^\w\- ]+/g, "").trim() || "group") + "-report.pdf");
+    doc.save((pdfText(filename).replace(/[^\w\- ]+/g, "").trim() || "report") + ".pdf");
   } catch (e) {
     SX.toast("PDF failed: " + SX.cleanError(e), "err");
   }
+}
+
+const dateRange = list => list.length ? `${list[list.length - 1].spent_on} to ${list[0].spent_on}` : "no expenses yet";
+const byDateAsc = (a, b) => a.spent_on.localeCompare(b.spent_on) || a.created_at.localeCompare(b.created_at);
+const groupLabel = e => e.group_id ? (pdfText(Store.group(e.group_id)?.name) || "Group") : "Non-group";
+
+/* group report: balances, who pays whom, every expense */
+function pdfGroup(gid) {
+  const g = Store.group(gid);
+  if (!g) return;
+  const list = Store.groupExpenses(gid).slice().sort(byDateAsc);
+  const bills = list.filter(e => e.kind === "expense");
+  const total = bills.reduce((a, e) => a + e.amount, 0);
+  const nets = Store.groupNets(gid);
+  const ids = [...new Set([...Store.groupMembers(gid), ...Object.keys(nets)])];
+  const debts = Store.groupDebts(gid);
+  return buildPdf({
+    filename: `${g.name}-report`, title: g.name,
+    subtitle: `Group report  ·  ${Store.groupMembers(gid).length} people  ·  ${list.length ? `${list[0].spent_on} to ${list[list.length - 1].spent_on}` : "no expenses yet"}`,
+    boxes: [["Total spending", pdfMoney(total)], ["Expenses", String(bills.length)], ["Payments recorded", String(list.length - bills.length)]],
+    sections: [
+      { heading: "Balances", head: ["Person", "Paid", "Share of expenses", "Balance"], body: ids.map(u => {
+          const paid = bills.filter(e => e.paid_by === u).reduce((a, e) => a + e.amount, 0);
+          const share = bills.reduce((a, e) => a + ((Store.sharesOf(e.id).find(s => s.user_id === u) || {}).owed || 0), 0);
+          const n = nets[u] || 0;
+          return [pdfName(u), pdfMoney(paid), pdfMoney(share), Math.abs(n) < 0.01 ? "Settled up" : (n > 0 ? "Gets back " : "Owes ") + pdfMoney(n)];
+        }) },
+      { heading: `Who pays whom${g.simplify_debts ? " (simplified)" : ""}`, head: ["From", "To", "Amount"],
+        body: debts.map(d => [pdfName(d.from), pdfName(d.to), pdfMoney(d.amt)]), empty: "Everyone is settled up" },
+      { heading: "All expenses and payments", striped: true, head: ["Date", "Description", "Paid by", "Amount", "Split between"],
+        columnStyles: { 0: { cellWidth: 58 }, 3: { cellWidth: 74, halign: "right" } },
+        body: list.map(e => {
+          const sh = Store.sharesOf(e.id);
+          if (e.kind === "payment") return [e.spent_on, "Payment", pdfName(e.paid_by), pdfMoney(e.amount), "to " + pdfName((sh[0] || {}).user_id)];
+          return [e.spent_on, pdfText(e.description) + `\n${catOf(e.category).name}` + (e.notes ? `\nNote: ${pdfText(e.notes).slice(0, 120)}` : ""),
+            pdfName(e.paid_by), pdfMoney(e.amount), sh.map(s => `${pdfName(s.user_id)}: ${pdfMoney(s.owed)}`).join("\n")];
+        }) }
+    ]
+  });
+}
+
+/* my personal report: my balances with everyone + every expense I'm part of */
+function pdfMine() {
+  const me = Store.me.id, t = Store.totals();
+  const mine = Store.live().filter(e => e.paid_by === me || Store.sharesOf(e.id).some(s => s.user_id === me)).sort(byDateAsc);
+  const bills = mine.filter(e => e.kind === "expense");
+  const myShare = bills.reduce((a, e) => a + ((Store.sharesOf(e.id).find(s => s.user_id === me) || {}).owed || 0), 0);
+  const people = Store.people().map(u => [u, Store.friendBalance(u)]).filter(([, b]) => Math.abs(b) >= 0.01).sort((a, b) => b[1] - a[1]);
+  const fx = e => { const v = Store.myEffect(e); return Math.abs(v) < 0.01 ? "Settled" : e.kind === "payment" ? (v > 0 ? "+ " : "- ") + pdfMoney(v) : (v > 0 ? "You lent " : "You borrowed ") + pdfMoney(v); };
+  return buildPdf({
+    filename: `SplitExPro-${pdfName(me)}-report`, title: `${pdfName(me)} - my expenses`,
+    subtitle: `Personal report  ·  ${mine.length ? `${mine[0].spent_on} to ${mine[mine.length - 1].spent_on}` : "no expenses yet"}`,
+    boxes: [["You are owed", pdfMoney(t.owed), "pos"], ["You owe", pdfMoney(t.owe), "neg"], ["Your total share", pdfMoney(myShare)]],
+    sections: [
+      { heading: "Balances with people", head: ["Person", "Balance", "Where"], empty: "You are all settled up",
+        body: people.map(([u, b]) => [pdfName(u), (b > 0 ? "Owes you " : "You owe ") + pdfMoney(b),
+          Store.friendBreakdown(u).map(x => `${x.group_id ? pdfText(Store.group(x.group_id)?.name) : "Non-group"}: ${x.bal > 0 ? "+" : "-"}${pdfMoney(x.bal)}`).join("\n")]) },
+      { heading: "Expenses and payments you are part of", striped: true, head: ["Date", "Description", "Group", "Paid by", "Total", "Your share", "For you"],
+        columnStyles: { 0: { cellWidth: 56 }, 4: { halign: "right" }, 5: { halign: "right" } },
+        body: mine.map(e => {
+          const share = (Store.sharesOf(e.id).find(s => s.user_id === me) || {}).owed || 0;
+          const desc = e.kind === "payment" ? `Payment to ${pdfName((Store.sharesOf(e.id)[0] || {}).user_id)}` : pdfText(e.description) + `\n${catOf(e.category).name}`;
+          return [e.spent_on, desc, groupLabel(e), pdfName(e.paid_by), pdfMoney(e.amount), e.kind === "payment" ? "-" : pdfMoney(share), fx(e)];
+        }) }
+    ]
+  });
+}
+
+/* report with one friend: balance per group + shared expenses */
+function pdfFriend(fid) {
+  const me = Store.me.id, b = Store.friendBalance(fid);
+  const inv = (e, u) => e.paid_by === u || Store.sharesOf(e.id).some(s => s.user_id === u);
+  const shared = Store.live().filter(e => inv(e, me) && inv(e, fid)).sort(byDateAsc);
+  const shareOf = (e, u) => (Store.sharesOf(e.id).find(s => s.user_id === u) || {}).owed || 0;
+  return buildPdf({
+    filename: `SplitExPro-${pdfName(me)}-and-${pdfName(fid)}`, title: `${pdfName(me)} & ${pdfName(fid)}`,
+    subtitle: `Shared expenses report  ·  ${shared.length ? `${shared[0].spent_on} to ${shared[shared.length - 1].spent_on}` : "no shared expenses yet"}`,
+    boxes: [["Balance", Math.abs(b) < 0.01 ? "Settled up" : (b > 0 ? `${pdfName(fid)} owes you ` : `You owe ${pdfName(fid)} `) + pdfMoney(b), b > 0 ? "pos" : b < 0 ? "neg" : ""],
+            ["Shared items", String(shared.length)]],
+    sections: [
+      { heading: "Balance by group", head: ["Where", "Balance"], empty: "You are settled up",
+        body: Store.friendBreakdown(fid).map(x => [x.group_id ? pdfText(Store.group(x.group_id)?.name) : "Non-group", (x.bal > 0 ? "Owes you " : "You owe ") + pdfMoney(x.bal)]) },
+      { heading: "Shared expenses and payments", striped: true, head: ["Date", "Description", "Group", "Paid by", "Total", `${pdfName(fid)}'s share`, "Your share"],
+        columnStyles: { 0: { cellWidth: 56 }, 4: { halign: "right" }, 5: { halign: "right" }, 6: { halign: "right" } },
+        body: shared.map(e => e.kind === "payment"
+          ? [e.spent_on, `Payment to ${pdfName((Store.sharesOf(e.id)[0] || {}).user_id)}`, groupLabel(e), pdfName(e.paid_by), pdfMoney(e.amount), "-", "-"]
+          : [e.spent_on, pdfText(e.description), groupLabel(e), pdfName(e.paid_by), pdfMoney(e.amount), pdfMoney(shareOf(e, fid)), pdfMoney(shareOf(e, me))]) }
+    ]
+  });
+}
+
+/* ---------- profile photo + private details ---------- */
+async function squareJpeg(file, size = 256) {
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("Could not read image")); i.src = URL.createObjectURL(file); });
+  const s = Math.min(img.width, img.height), c = document.createElement("canvas");
+  c.width = c.height = size;
+  c.getContext("2d").drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
+  URL.revokeObjectURL(img.src);
+  return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error("Could not read image")), "image/jpeg", 0.85));
+}
+async function uploadAvatar(file) {
+  if (!file) return;
+  try {
+    SX.toast("Uploading photo…");
+    const blob = await squareJpeg(file);
+    const me = Store.me.id, path = `${me}/${Date.now()}.jpg`;
+    const { error } = await db.storage.from("avatars").upload(path, blob, { contentType: "image/jpeg", upsert: true });
+    if (error) throw error;
+    const url = db.storage.from("avatars").getPublicUrl(path).data.publicUrl;
+    const old = Store.p(me)?.avatar_url;
+    const r = await db.from("profiles").update({ avatar_url: url }).eq("id", me);
+    if (r.error) throw r.error;
+    if (old && old.includes("/avatars/")) db.storage.from("avatars").remove([old.split("/avatars/")[1]]).catch(() => {});
+    SX.toast("Photo updated ✓");
+    await Store.load();
+  } catch (e) { SX.toast(SX.cleanError(e), "err"); }
+}
+async function removeAvatar() {
+  const me = Store.me.id, old = Store.p(me)?.avatar_url;
+  const r = await db.from("profiles").update({ avatar_url: null }).eq("id", me);
+  if (r.error) return SX.toast(r.error.message, "err");
+  if (old && old.includes("/avatars/")) db.storage.from("avatars").remove([old.split("/avatars/")[1]]).catch(() => {});
+  await Store.load();
+}
+function editDetails() {
+  const pv = Store.private || {};
+  Sheet.open("Mobile & city", `
+    <p class="small muted" style="margin-top:0">🔒 Private: only you can see these. Friends and the admin can't.</p>
+    <div class="field"><label>Mobile</label><input id="pvPhone" type="tel" inputmode="tel" maxlength="20" value="${esc(pv.phone || "")}"></div>
+    <div class="field"><label>City</label><input id="pvCity" maxlength="60" value="${esc(pv.city || "")}"></div>`,
+    `<button class="btn grow" data-x>Cancel</button><button class="btn primary grow" id="pvSave">Save</button>`, el => {
+      el.querySelector("[data-x]").onclick = () => Sheet.close();
+      el.querySelector("#pvSave").onclick = async () => {
+        const phone = el.querySelector("#pvPhone").value.trim(), city = el.querySelector("#pvCity").value.trim();
+        if (phone && !/^[+0-9 ()-]{7,20}$/.test(phone)) return SX.toast("Mobile number looks wrong", "err");
+        const { error } = await db.from("profile_private").upsert({ id: Store.me.id, phone: phone || null, city: city || null, updated_at: new Date().toISOString() });
+        if (error) return SX.toast(error.message, "err");
+        Sheet.close(); SX.toast("Saved ✓"); await Store.load();
+      };
+    });
 }
 
 /* ---------- delete my account ---------- */

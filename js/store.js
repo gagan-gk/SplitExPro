@@ -48,6 +48,7 @@ const Store = {
   },
   avatar(id, cls = "") {
     const p = this.p(id);
+    if (p && p.avatar_url) return `<img class="avatar ${cls}" src="${esc(p.avatar_url)}" alt="" loading="lazy">`;
     const n = (p && (p.name || p.email)) || "?";
     const ini = n.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("");
     return `<div class="avatar ${cls}" style="background:${SX.color(id)}">${esc(ini)}</div>`;
@@ -76,8 +77,10 @@ const Store = {
     };
     setSync("busy");
     try {
+      const statusP = db.rpc("track_sync");      // counts 1 request for the anonymous admin stats
+      const privP = db.from("profile_private").select("phone,city").eq("id", this.me.id).maybeSingle();
       const [profiles, groups, gm, fr, exps, shares, comments] = await Promise.all([
-        all(() => db.from("profiles").select("id,email,name,is_admin")),
+        all(() => db.from("profiles").select("id,email,name,is_admin,avatar_url")),
         all(() => db.from("groups").select("*").order("created_at")),
         all(() => db.from("group_members").select("group_id,user_id")),
         all(() => db.from("friendships").select("user_id,friend_id").eq("user_id", this.me.id)),
@@ -106,6 +109,9 @@ const Store = {
       this.expenses = this.expenses.filter(e => e.group_id || e.paid_by === this.me.id || e.created_by === this.me.id ||
         (this.shares.get(e.id) || []).some(s => s.user_id === this.me.id));
       this.comments = comments.filter(c => ids.has(c.expense_id));
+      const st = await statusP, pr = await privP;
+      this.status = st.data || {};
+      this.private = pr.data || {};
       this.loaded = true;
       setSync(this.channel && this.channel.state === "joined" ? "live" : "busy");
       this.emit();
@@ -300,7 +306,7 @@ const Auth = {
     this.m = m;
     $("tabLogin").classList.toggle("on", m === "login");
     $("tabSignup").classList.toggle("on", m === "signup");
-    $("authName").classList.toggle("hidden", m !== "signup");
+    document.querySelectorAll(".signup-only").forEach(el => el.classList.toggle("hidden", m !== "signup"));
     $("authBtn").textContent = m === "login" ? "Log in" : "Create account";
     $("authPass").autocomplete = m === "login" ? "current-password" : "new-password";
     this.msg("");
@@ -315,13 +321,21 @@ const Auth = {
         if (error) throw error;
       } else {
         const name = $("authName").value.trim();
+        const phone = $("authPhone").value.trim(), city = $("authCity").value.trim();
+        if (name.length < 2) throw new Error("Please enter your full name");
+        if (phone && !/^[+0-9 ()-]{7,20}$/.test(phone)) throw new Error("Mobile number looks wrong");
+        if (password !== $("authPass2").value) throw new Error("Passwords don't match");
+        if (!$("authAgree").checked) throw new Error("Please accept the terms to continue");
         const { data, error } = await db.auth.signUp({
-          email, password, options: { emailRedirectTo: SX.siteUrl(), data: { name } }
+          email, password, options: { emailRedirectTo: SX.siteUrl(), data: { name, phone, city } }
         });
         if (error) throw error;
         if (!data.session) { this.mode("login"); this.msg("Account created! Open the confirmation email, then log in.", true); }
       }
-    } catch (e) { this.msg(SX.cleanError(e)); }
+    } catch (e) {
+      const m = SX.cleanError(e);
+      this.msg(/database error saving new user|SIGNUPS_CLOSED/i.test(m) ? "New sign-ups are closed right now. Please try later." : m);
+    }
     finally { $("authBtn").disabled = false; }
   },
   async forgot() {

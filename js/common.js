@@ -64,7 +64,7 @@
 
     cleanError(e) {
       const m = (e && (e.message || e.error_description)) || String(e);
-      return m.replace(/^NOT_FOUND:\s*/, "");
+      return m.replace(/^(NOT_FOUND|SUSPENDED|SIGNUPS_CLOSED):\s*/, "");
     }
   };
   SX.applyTheme();
