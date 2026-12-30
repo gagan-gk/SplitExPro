@@ -3,7 +3,10 @@
    ================================================================= */
 const App = {
   route() {
-    const parts = (location.hash.replace(/^#\/?/, "") || "").split("/").filter(Boolean);
+    const raw = location.hash;
+    if (raw === "" || raw === "#" || raw === "#/home") return { name: "landing" };
+    if (/^#(access_token|error|type)=/.test(raw)) return { name: "home" };      // e-mail link coming back from Supabase
+    const parts = (raw.replace(/^#\/?/, "") || "").split("/").filter(Boolean);
     const [a, b, c] = parts;
     if (!a) return { name: "home" };
     if (a === "group" && b) return { name: c === "settings" ? "groupSettings" : c === "charts" ? "groupCharts" : "group", id: b };
@@ -13,21 +16,47 @@ const App = {
     return { name: a };   // groups, friends, activity, account, all, charts
   },
 
-  async session(session) {
+  // installed app (home screen / Android APK) skips the marketing home page
+  standalone() {
+    return !!(window.Capacitor || navigator.standalone || matchMedia("(display-mode: standalone)").matches);
+  },
+
+  session(session) {
+    this.authed = session || null;
+    this.applyRoute();
+  },
+
+  // decides what to show for the current address + login state
+  async applyRoute() {
+    const session = this.authed, r = this.route();
+    if (r.name === "join") sessionStorage.setItem("joinCode", r.id);
+
+    if (r.name === "landing" && !this.standalone()) {
+      Sheet.closeAll();
+      Landing.show(!!session);
+      return;
+    }
     if (!session) {
-      Store.me = null; Store.loaded = false; Store.unsubscribe(); Sheet.closeAll();
+      if (Store.me) { Store.me = null; Store.loaded = false; Store.unsubscribe(); Sheet.closeAll(); }
       show("authView");
+      Auth.mode(r.name === "signup" || (r.name === "join" && !localStorage.getItem("sxHadAccount")) ? "signup" : "login");
+      $("authBack").classList.toggle("hidden", this.standalone());
+      Landing.track("login");
+      document.title = "SplitExPro – log in";
       db.rpc("get_public_settings").then(({ data }) => {
-        if (!data) return;
         const n = $("authNotice"), msgs = [];
-        if (data.announcement) msgs.push("📢 " + data.announcement);
-        if (data.signups_open === false) msgs.push("New sign-ups are closed right now. Existing users can log in.");
+        if (r.name === "join") msgs.push("👥 Log in or sign up to join the group you were invited to.");
+        if (data && data.announcement) msgs.push("📢 " + data.announcement);
+        if (data && data.signups_open === false) msgs.push("New sign-ups are closed right now. Existing users can log in.");
         n.textContent = msgs.join("  ·  ");
         n.className = msgs.length ? "small banner" : "small hidden";
       });
       return;
     }
-    if (Store.me && Store.me.id === session.user.id) return;
+    if (["landing", "login", "signup"].includes(r.name)) { location.replace("#/"); return; }   // logged in → dashboard
+    try { localStorage.setItem("sxHadAccount", "1"); } catch (e) {}
+    document.title = "SplitExPro";
+    if (Store.me && Store.me.id === session.user.id) { show("appView"); this.render(); return; }
     Store.me = session.user;
     show("appView");
     this.render();
@@ -50,7 +79,7 @@ const App = {
   },
 
   render() {
-    if (!Store.me) return;
+    if (!Store.me || $("appView").classList.contains("hidden")) return;
     const r = this.route();
     if (r.name === "join") { this.join(r.id); return; }
     const tab = { home: "home", groups: "groups", group: "groups", groupSettings: "groups", groupCharts: "groups",
@@ -86,7 +115,8 @@ function banners() {
 }
 
 function show(view) {
-  ["setupView", "authView", "resetView", "appView"].forEach(v => $(v).classList.toggle("hidden", v !== view));
+  ["setupView", "landingView", "authView", "resetView", "appView"].forEach(v => $(v).classList.toggle("hidden", v !== view));
+  window.scrollTo(0, 0);
 }
 
 /* ---------- little render helpers ---------- */
@@ -844,6 +874,7 @@ function deleteAccount() {
           Store.unsubscribe();
           await db.auth.signOut().catch(() => {});
           try { localStorage.removeItem("theme"); } catch (e) {}
+          history.replaceState(null, "", location.pathname);
           App.session(null);
           SX.toast("Your account was deleted. Bye 👋");
         } catch (e) {
@@ -860,12 +891,10 @@ App.install = async () => { if (!App.installPrompt) return; App.installPrompt.pr
 
 /* ---------- start ---------- */
 Store.onChange(() => App.render());
-window.addEventListener("hashchange", () => { Sheet.closeAll(); App.render(); window.scrollTo(0, 0); });
+window.addEventListener("hashchange", () => { Sheet.closeAll(); App.applyRoute(); window.scrollTo(0, 0); });
 
 (function start() {
   if (!SX.configured) { show("setupView"); return; }
-  const r = App.route();
-  if (r.name === "join") sessionStorage.setItem("joinCode", r.id);
   db.auth.onAuthStateChange((event, session) => {
     setTimeout(() => {
       if (event === "PASSWORD_RECOVERY") { show("resetView"); return; }

@@ -49,6 +49,14 @@
       <div class="card"><div class="label">Active 30 days</div><div class="big" id="sA30">–</div></div>
       <div class="card"><div class="label">Suspended</div><div class="big" id="sSus">–</div></div>
     </div>
+    <div class="label month">Website visitors (with or without an account)</div>
+    <div class="stats">
+      <div class="card"><div class="label">Visitors today</div><div class="big" id="vV1">–</div></div>
+      <div class="card"><div class="label">Visitors 7 days</div><div class="big" id="vV7">–</div></div>
+      <div class="card"><div class="label">Visitors 30 days</div><div class="big" id="vV30">–</div><div class="small muted" id="vViews"></div></div>
+      <div class="card"><div class="label">Quick splits 30 days</div><div class="big" id="vQS">–</div><div class="small muted" id="vQSp"></div></div>
+      <div class="card"><div class="label">Sign-ups 30 days</div><div class="big" id="vSign">–</div><div class="small muted" id="vConv"></div></div>
+    </div>
     <div class="label month">Usage</div>
     <div class="stats">
       <div class="card"><div class="label">Requests today</div><div class="big" id="sR1">–</div></div>
@@ -77,7 +85,7 @@
 
     <div class="label month">Users (anonymous)</div>
     <div class="card tw"><table id="tblU"></table></div>
-    <p class="small muted">Requests = app syncs + changes the user made (expenses, payments, comments, groups, friends). Data = size of rows the user created + their photos.</p>
+    <p class="small muted">Visitors = different browsers that opened the home page, log-in page or Quick split, counted with a random id (no account, name, email or IP is stored). Requests = app syncs + changes the user made (expenses, payments, comments, groups, friends). Data = size of rows the user created + their photos.</p>
   </div>
 </div>
 <div class="toast-box" id="toasts"></div>

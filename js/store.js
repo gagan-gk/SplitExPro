@@ -357,6 +357,7 @@ const Auth = {
   },
   async logout() {
     Store.unsubscribe();
+    history.replaceState(null, "", location.pathname);   // back to the home page
     await db.auth.signOut();
   }
 };

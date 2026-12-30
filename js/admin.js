@@ -32,6 +32,14 @@ async function load() {
   $("sDb").textContent = bytes(d.db_bytes);
   $("sFiles").textContent = bytes(d.files_bytes);
   $("sGroups").textContent = num(d.groups);
+  $("vV1").textContent = num(d.visitors_today);
+  $("vV7").textContent = num(d.visitors_7d);
+  $("vV30").textContent = num(d.visitors_30d);
+  $("vViews").textContent = `${num(d.page_views_30d)} home page views`;
+  $("vQS").textContent = num(d.quick_splits_30d);
+  $("vQSp").textContent = `by ${num(d.quick_split_people_30d)} visitors`;
+  $("vSign").textContent = num(d.new_30d);
+  $("vConv").textContent = d.visitors_30d ? `${Math.round(100 * (d.new_30d || 0) / d.visitors_30d)}% of visitors signed up` : "";
   $("cSignups").checked = d.settings.signups_open !== false;
   if (document.activeElement !== $("cAnn")) $("cAnn").value = d.settings.announcement || "";
 
@@ -54,7 +62,8 @@ async function load() {
         labels: d.daily.map(x => new Date(x.day + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" })),
         datasets: [
           { type: "bar", label: "Requests", data: d.daily.map(x => x.requests), backgroundColor: "rgba(11,107,255,.55)", borderRadius: 4, yAxisID: "y" },
-          { type: "line", label: "Active users", data: d.daily.map(x => x.active), borderColor: "#10c9a8", backgroundColor: "#10c9a8", tension: .3, yAxisID: "y1" }
+          { type: "line", label: "Active users", data: d.daily.map(x => x.active), borderColor: "#10c9a8", backgroundColor: "#10c9a8", tension: .3, yAxisID: "y1" },
+          { type: "line", label: "Website visitors", data: d.daily.map(x => x.visitors || 0), borderColor: "#f2643a", backgroundColor: "#f2643a", borderDash: [5, 4], tension: .3, yAxisID: "y1" }
         ]
       },
       options: {
@@ -63,7 +72,7 @@ async function load() {
         scales: {
           x: { ticks: { color: ink, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 }, grid: { display: false } },
           y: { position: "left", ticks: { color: ink }, grid: { color: grid }, title: { display: true, text: "Requests", color: ink } },
-          y1: { position: "right", ticks: { color: ink, precision: 0 }, grid: { display: false }, title: { display: true, text: "Active users", color: ink } }
+          y1: { position: "right", ticks: { color: ink, precision: 0 }, grid: { display: false }, title: { display: true, text: "People", color: ink } }
         }
       }
     });

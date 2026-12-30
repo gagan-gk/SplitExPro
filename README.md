@@ -2,6 +2,7 @@
 
 # 💸 SplitExPro – Splitwise-style expense sharing (free, open source)
 
+- 🏠 **Home page** at the site address: what the app does, how to use it, FAQ, a **Quick split** calculator that works without an account, then Log in / Sign up (installed apps open straight to the app)
 - 🔐 **Email login**: every person has their own account
 - 🙋 **Friends**: add by email, see "owes you / you owe" per friend
 - 👥 **Groups**: trips, flats, office… add people by email or an invite link
@@ -12,7 +13,7 @@
 - 🗑️ **Delete my account** (allowed once all balances are settled; old expenses show "Deleted user")
 - 🗑️ **Delete with undo/restore**
 - 🔄 **Live sync**: a change on one phone shows up instantly on every other phone, laptop or Android app
-- 🛡️ **Privacy-safe admin dashboard** (`admin.html`): only anonymous numbers – total/active users, requests, data used per user (shown as codes like `U-1A2B3C`), database & photo storage size. Admins **cannot** see names, emails, phone numbers, groups or expenses (blocked in the database). Controls: sign-ups on/off, announcement banner, suspend/unsuspend a user.
+- 🛡️ **Privacy-safe admin dashboard** (`admin.html`): only anonymous numbers – total/active users, requests, data used per user (shown as codes like `U-1A2B3C`), database & photo storage size. Admins **cannot** see names, emails, phone numbers, groups or expenses (blocked in the database). Also counts anonymous website visitors and Quick split uses (random browser id only). Controls: sign-ups on/off, announcement banner, suspend/unsuspend a user.
 - 👤 **Profile photo**, and a sign-up form with name, email, optional mobile & city (private – only the user sees them), confirm password
 - 🔑 Passwords are never stored by the app: Supabase Auth keeps only one-way **bcrypt hashes**
 - 📱 **Responsive**: bottom tabs on phones, sidebar + summary panel on laptops/desktops
@@ -59,7 +60,7 @@ package.json, capacitor.config.json, scripts/build-web.mjs  ← Android build
 1. Go to **supabase.com** → *Start your project* → sign in with GitHub.
 2. **New project** → any name (e.g. `splitexpro`) → choose a strong DB password (save it) → Region: **South Asia (Mumbai)** → *Create*.
 3. Open **SQL Editor** → **New query** → paste everything from `supabase/schema.sql` → **Run**. You should see "Success".
-   (Already ran an older `schema.sql`? Then run only the update files you haven't run yet, in order: `update-1-delete-account.sql`, `update-2-privacy-admin.sql`.)
+   (Already ran an older `schema.sql`? Then run only the update files you haven't run yet, in order: `update-1-delete-account.sql`, `update-2-privacy-admin.sql`, `update-3-home-visitors.sql`.)
 4. Open **Project Settings → API Keys**. Copy the **Project URL** and the **Publishable key** (or the legacy `anon` key).
    ⚠️ Never use the `secret` / `service_role` key in the app.
 5. Paste them into `js/config.js`:

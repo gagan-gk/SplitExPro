@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>SplitExPro</title>
+<title>SplitExPro – split bills with friends, free</title>
+<meta name="description" content="Free Splitwise-style app to share expenses with friends, flatmates and trips. Groups, four ways to split, settle up, live sync, PDF reports.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b6bff">
 <link rel="manifest" href="manifest.webmanifest">
@@ -25,9 +26,13 @@
   </div>
 </div>
 
+<!-- home page (before login) -->
+<div id="landingView" class="landing hidden"></div>
+
 <!-- login / sign up -->
 <div id="authView" class="auth hidden">
   <div class="auth-card">
+    <a id="authBack" href="#" class="small" style="display:inline-block;margin-bottom:10px">← Back to home</a>
     <div style="text-align:center"><img src="icons/logo.png" alt="SplitExPro" class="auth-logo"><div class="brand" style="justify-content:center;margin-bottom:6px">SplitExPro</div></div>
     <p class="muted small" style="text-align:center;margin:0 0 18px">Split bills with friends. Synced on all your devices.</p>
     <div class="card pad stack">
@@ -84,6 +89,7 @@
 <div class="toast-box" id="toasts"></div>
 
 <script src="js/store.js"></script>
+<script src="js/landing.js"></script>
 <script src="js/forms.js"></script>
 <script src="js/views.js"></script>
 <script>
